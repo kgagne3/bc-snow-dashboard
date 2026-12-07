@@ -60,13 +60,13 @@ Per resort per day (see `status.json` > `api_calls`):
 
 | Source | Calls per day |
 |---|---|
-| Forecast: 1 call per model (3 models) × 8 runs | 24 |
+| Forecast: 1 call per model (9 models) × 8 runs | 72 |
 | Previous Runs (once a day) | 1 |
 | ECCC climate-daily and station (once a day) | 2 |
 | BC ASWS station list and 3 CSVs (once a day) | 4 |
 | Resort report (at most once a day) | 1 |
 
-That is about 32 per resort per day, under the 100 budget. Open-Meteo's non-commercial limit is 10,000 a day.
+That is about 80 per resort per day, under the 100 budget. Adding a model costs 8 calls a day. Open-Meteo's non-commercial limit is 10,000 a day.
 
 ## Data files
 
@@ -106,6 +106,7 @@ These were found during the build, against the live APIs, on 2026-12-07.
 7. **The resort report is blocked for this client.** The Whistler report page returned a short "The system cannot process your request" error page to this script's User-Agent, instead of the report. The parser works on a saved copy of the full page: the snow fields are embedded JSON (`{"Inches": "0", "Centimeters": "2"}`), so it does not need to parse HTML markup. The script logs the failure, writes nothing for that day, and does not retry until the next day. I did not try other User-Agent strings to get past the block. If the resort is fine with this client, set `SNOW_CONTACT_EMAIL` and check again, or ask the resort for a data feed.
 8. **ASWS units are assumed.** The hourly CSVs have no unit header. Depth is treated as cm and SWE as mm (the usual ASWS units). Check this against a station's published units before relying on the bias numbers.
 9. **Previous Runs does take `elevation`.** The spec asked to check this, and it returns one array per elevation.
+10. **Models stop at different times.** Open-Meteo returns nulls, not zeros, past a model's range. At Whistler (2026-12-07): HRRR ends about 2 days out, HRDPS about 2 days, UKMO and Météo-France about 5 and 4 days, ICON about 7 days, GEM about 10 days, ECMWF about 14 days, GFS and NBM about 15 and 10 days. Totals past a model's last hour are now null, not a short sum. Before this, GEM's "16-day" total was really a 10-day total. `horizon_local` in each model records where it stops.
 
 ## Not done yet
 

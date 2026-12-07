@@ -54,17 +54,22 @@ def request_model(resort: dict, cfg: dict, model: str) -> dict:
 
     now_hour = local_now(cfg).replace(minute=0, second=0, microsecond=0, tzinfo=None)
     model_obj = {"model": model, "model_run_utc": None, "unsupported": unsupported, "levels": {}}
+    horizon = None  # last hour the model forecasts (short-range models stop early)
     for lvl, loc in zip(LEVELS, payload):
         h = loc["hourly"]
         by_hour = {}
         for i, t in enumerate(h["time"]):
             rec = {v: (h[v][i] if v in h and v not in unsupported else None) for v in HOURLY}
             by_hour[datetime.fromisoformat(t)] = rec
+        lvl_horizon = max((datetime.fromisoformat(t) for t, x in zip(h["time"], h["temperature_2m"])
+                           if x is not None), default=None)
+        horizon = lvl_horizon if horizon is None else min(horizon, lvl_horizon or horizon)
         model_obj["levels"][lvl] = {
             "elevation_m": resort["elevations"][lvl],
             "days": build_days(by_hour, s["forecast_days"], now_hour),
-            "totals": build_totals(by_hour, now_hour),
+            "totals": build_totals(by_hour, now_hour, lvl_horizon),
         }
+    model_obj["horizon_local"] = horizon.isoformat(timespec="minutes") if horizon else None
     return model_obj
 
 
@@ -145,11 +150,15 @@ def build_days(by_hour: dict, forecast_days: int, now_hour: datetime) -> list[di
     return days
 
 
-def build_totals(by_hour: dict, now_hour: datetime) -> dict:
-    """Snow (cm) from the current hour onward."""
+def build_totals(by_hour: dict, now_hour: datetime, horizon: datetime | None) -> dict:
+    """Snow (cm) from the current hour onward. A window the model does not cover is null, not zero."""
     out = {}
     for label, hours in (("snow_24h", 24), ("snow_48h", 48), ("snow_7d", 24 * 7), ("snow_16d", 24 * 16)):
-        recs = list(hours_between(by_hour, now_hour, now_hour + timedelta(hours=hours)))
+        end = now_hour + timedelta(hours=hours)
+        if horizon is None or end > horizon + timedelta(hours=1):
+            out[label] = None
+            continue
+        recs = list(hours_between(by_hour, now_hour, end))
         out[label] = summarise(recs)["snow"] if recs else None
     return out
 

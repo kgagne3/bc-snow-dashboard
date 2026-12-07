@@ -4,7 +4,10 @@ settings:
   forecast_days: 16
   models:
     primary: gem_seamless    # Open-Meteo model name (verified 2026-12-07)
-    compare: [ecmwf_ifs025, gfs_seamless]
+    # Extra models verified at Whistler (2026-12-07). HRRR and NBM only cover
+    # about 2 days and 10 days; the page treats short-range models as partial.
+    compare: [ecmwf_ifs025, gfs_seamless, icon_seamless, ukmo_seamless,
+              meteofrance_seamless, gem_hrdps_continental, gfs_hrrr, ncep_nbm_conus]
 resorts:
   - id: whistler
     name: Whistler Blackcomb

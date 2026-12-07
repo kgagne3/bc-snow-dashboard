@@ -9,8 +9,16 @@
   const LEVEL_LABEL = { top: "Top", mid: "Mid", base: "Base" };
   const PERIODS = [["am", "AM"], ["pm", "PM"], ["night", "Night"]];
   const TOTALS = [["snow_24h", "Next 24 h"], ["snow_48h", "Next 48 h"], ["snow_7d", "7 days"], ["snow_16d", "16 days"]];
-  const MODEL_NAME = { gem_seamless: "GEM", ecmwf_ifs025: "ECMWF", gfs_seamless: "GFS" };
-  const MODEL_COLOR = { gem_seamless: "#ffd166", ecmwf_ifs025: "#58c28a", gfs_seamless: "#c792ea" };
+  const MODEL_NAME = {
+    gem_seamless: "GEM", ecmwf_ifs025: "ECMWF", gfs_seamless: "GFS", icon_seamless: "ICON",
+    ukmo_seamless: "UKMO", meteofrance_seamless: "Météo-France", gem_hrdps_continental: "HRDPS",
+    gfs_hrrr: "HRRR", ncep_nbm_conus: "NBM",
+  };
+  const MODEL_COLOR = {
+    gem_seamless: "#ffd166", ecmwf_ifs025: "#58c28a", gfs_seamless: "#c792ea", icon_seamless: "#f4a261",
+    ukmo_seamless: "#4cc9f0", meteofrance_seamless: "#b5e48c", gem_hrdps_continental: "#7ae7c7",
+    gfs_hrrr: "#a0c4ff", ncep_nbm_conus: "#ff9ff3",
+  };
   const ICONS = {
     0: "☀️", 1: "🌤️", 2: "⛅", 3: "☁️", 45: "🌫️", 48: "🌫️",
     51: "🌦️", 53: "🌦️", 55: "🌦️", 56: "🌧️", 57: "🌧️",
@@ -117,19 +125,26 @@
 
   // ---------- combining models
   // Median, low and high of the values that are present. Null when none are.
+  function quantile(sorted, q) {
+    const pos = (sorted.length - 1) * q;
+    const lo = Math.floor(pos);
+    return sorted[lo] + (sorted[Math.min(lo + 1, sorted.length - 1)] - sorted[lo]) * (pos - lo);
+  }
   function summarize(vals) {
     const v = vals.filter((x) => x !== null && x !== undefined).sort((a, b) => a - b);
     if (!v.length) return null;
-    const i = Math.floor(v.length / 2);
-    const med = v.length % 2 ? v[i] : (v[i - 1] + v[i]) / 2;
-    return { med, min: v[0], max: v[v.length - 1], n: v.length };
+    return {
+      med: quantile(v, 0.5), min: v[0], max: v[v.length - 1],
+      p25: quantile(v, 0.25), p75: quantile(v, 0.75), n: v.length,
+    };
   }
-  // Agreement from the spread relative to the estimate. Small totals use a floor of 2 cm
-  // so that a few millimetres of difference does not read as a big disagreement.
+  // Agreement uses the middle half of the models (p25 to p75), so one outlier, or a
+  // short-range model that stops early, cannot make the whole window look uncertain.
+  // A floor of 2 cm stops tiny totals from reading as big disagreements.
   function agreement(s) {
     if (!s) return { label: "–", cls: "" };
     if (s.n < 2) return { label: "1 model", cls: "low" };
-    const spread = (s.max - s.min) / Math.max(s.med, 2);
+    const spread = (s.p75 - s.p25) / Math.max(s.med, 2);
     if (spread <= 0.3) return { label: "high", cls: "high" };
     if (spread <= 0.7) return { label: "medium", cls: "med" };
     return { label: "low", cls: "low" };
@@ -220,7 +235,7 @@
     for (const b of $("level").querySelectorAll("button")) {
       b.addEventListener("click", () => {
         S.level = b.dataset.v;
-        storeSet("snow.level", S.level);
+        storeSet("snow.elev", S.level);
         renderOverview();
         renderOverviewTotals();
         renderLevelButtons();
@@ -280,6 +295,18 @@
     const t16 = summarize(availableModels().map((m) => S.latest.models[m].levels[S.level].totals.snow_16d));
     if (agreement(t16).cls === "low") {
       items.push("The models disagree strongly over 16 days. Treat the 16-day figure as a rough range, not a forecast.");
+    }
+    // Models whose forecast stops before the 16-day window: their longer totals are left out.
+    const lastDay = S.latest.models[S.latest.primary].levels.mid.days.at(-1).date + "T23:59";
+    const ends = availableModels()
+      .map((m) => [m, S.latest.models[m].horizon_local])
+      .filter(([, h]) => h && h < lastDay)
+      .map(([m, h]) => `${MODEL_NAME[m] || m} ${h.replace("T", " ")}`);
+    if (ends.length) {
+      items.push(`Some models stop before the 16-day window. Their last forecast hour: ${ends.map(esc).join(", ")}. Windows past that are left out for them.`);
+    }
+    if (availableModels().every((m) => S.latest.models[m].levels[S.level].totals.snow_16d === null)) {
+      items.push("No model covers all 16 days, so the 16-day row is blank.");
     }
     const src = (S.status && S.status.sources && S.status.sources[S.resort.id]) || {};
     for (const [name, rec] of Object.entries(src)) {
@@ -374,8 +401,9 @@
 
   async function init() {
     S.units = Object.assign({ temp: "C", snow: "cm" }, storeGet("snow.units", {}));
-    S.level = storeGet("snow.level", "top");
-    if (!LEVELS.includes(S.level)) S.level = "top";
+    // Key is new so that a level saved from an earlier visit does not override the mid default.
+    S.level = storeGet("snow.elev", "mid");
+    if (!LEVELS.includes(S.level)) S.level = "mid";
     wireControls();
 
     try {
