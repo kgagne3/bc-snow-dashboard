@@ -78,6 +78,7 @@ Ensembles are listed as `ens:<model>` in `config/resorts.yaml` (for example `ens
 - `docs/data/<resort>/archive/<YYYY-MM-DDTHHMMZ>.json`: a snapshot of each run, pruned after `archive_days` (7).
 - `docs/data/<resort>/previous_runs.json`: Previous Runs, merged by date and kept all season.
 - `docs/data/<resort>/actuals.json`: ECCC, ASWS and resort records keyed by local date, each with source, station id, station elevation and distance. `null` means missing, never 0.
+- Extra BC ASWS stations listed as `asws_extra` in the config are kept as their own sources, `asws:<id>` (for Whistler: Tenquille Lake 1D06P and Tetrahedron 3A28P). They are not picked automatically, and they are not limited by `asws_max_km`. Tetrahedron is about 70 km from the resort.
 - `docs/data/<resort>/resort_report_history.json`: the resort's own report, one entry a day (the page shows only the current values).
 - `docs/data/<resort>/verification.json`: forecast vs actuals per date, plus bias.
 - `docs/data/status.json`: per-source health, the last 50 errors, API call counts, and the daily-job stamps.

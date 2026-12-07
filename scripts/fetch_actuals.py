@@ -133,6 +133,41 @@ def positive_change(end: dict[date, float]) -> dict[date, float | None]:
     return out
 
 
+def station_series(st: dict, texts: dict[str, str], tz, km: float) -> dict[str, dict] | None:
+    """Daily ASWS values for one station, keyed by local date. None if it has no data now."""
+    loc = st["LOCATION_ID"]
+    cols = {}
+    for k, text in texts.items():
+        header = text.splitlines()[0].split(",")
+        cols[k] = column_for(header, loc)
+    if cols["depth"] is None and cols["swe"] is None:
+        return None
+    depth = daily_end_values(texts["depth"], cols["depth"], tz) if cols["depth"] is not None else {}
+    swe = daily_end_values(texts["swe"], cols["swe"], tz) if cols["swe"] is not None else {}
+    precip = daily_end_values(texts["precip"], cols["precip"], tz) if cols["precip"] is not None else {}
+    if not depth and not swe:
+        return None
+    new_depth = positive_change(depth)
+    swe_gain = positive_change(swe)
+    precip_day = positive_change(precip)
+    meta = {
+        "source": "BC ASWS",
+        "station_id": loc,
+        "station_name": st.get("LOCATION_NAME"),
+        "station_elev_m": st.get("ELEVATION"),
+        "distance_km": km,
+    }
+    out = {}
+    for d in sorted(set(depth) | set(swe)):
+        out[d.isoformat()] = dict(meta,
+                                  new_snow_depth_cm=new_depth.get(d),
+                                  snow_depth_cm=depth.get(d),
+                                  swe_gain_mm=swe_gain.get(d),
+                                  swe_mm=swe.get(d),
+                                  precip_mm=precip_day.get(d))
+    return out
+
+
 def fetch_asws(resort: dict, cfg: dict, status: Status) -> dict[str, dict] | None:
     rid = resort["id"]
     stations = pick_asws_stations(resort, cfg, rid)
@@ -142,41 +177,46 @@ def fetch_asws(resort: dict, cfg: dict, status: Status) -> dict[str, dict] | Non
     texts = {k: http_get(ASWS_DIR + fn, tag=rid, expect="text") for k, fn in ASWS_FILES.items()}
     tz = tzinfo(cfg)
     for st in stations:
-        loc = st["LOCATION_ID"]
-        cols = {}
-        for k, text in texts.items():
-            header = text.splitlines()[0].split(",")
-            cols[k] = column_for(header, loc)
-        if cols["depth"] is None and cols["swe"] is None:
-            continue
-        depth = daily_end_values(texts["depth"], cols["depth"], tz) if cols["depth"] is not None else {}
-        swe = daily_end_values(texts["swe"], cols["swe"], tz) if cols["swe"] is not None else {}
-        precip = daily_end_values(texts["precip"], cols["precip"], tz) if cols["precip"] is not None else {}
-        if not depth and not swe:
+        out = station_series(st, texts, tz, st["_km"])
+        if out is None:
             continue  # this station has no data right now; try the next candidate
-        new_depth = positive_change(depth)
-        swe_gain = positive_change(swe)
-        precip_day = positive_change(precip)
-        meta = {
-            "source": "BC ASWS",
-            "station_id": loc,
-            "station_name": st.get("LOCATION_NAME"),
-            "station_elev_m": st.get("ELEVATION"),
-            "distance_km": st["_km"],
-        }
-        out = {}
-        for d in sorted(set(depth) | set(swe)):
-            key = d.isoformat()
-            out[key] = dict(meta,
-                            new_snow_depth_cm=new_depth.get(d),
-                            snow_depth_cm=depth.get(d),
-                            swe_gain_mm=swe_gain.get(d),
-                            swe_mm=swe.get(d),
-                            precip_mm=precip_day.get(d))
-        status.ok(rid, "asws", f"{loc} {st.get('LOCATION_NAME')} ({st['_km']:.1f} km)")
+        status.ok(rid, "asws", f"{st['LOCATION_ID']} {st.get('LOCATION_NAME')} ({st['_km']:.1f} km)")
         return out
     status.note(rid, "asws", f"none of {len(stations)} nearby stations had data")
     return None
+
+
+def fetch_asws_extra(resort: dict, cfg: dict, status: Status) -> dict[str, dict]:
+    """Extra stations listed as asws_extra in the config. Each becomes its own source, asws:<id>.
+
+    They are not ranked or chosen automatically: the config names them, and each is kept
+    separate so its error can be compared on its own.
+    """
+    rid = resort["id"]
+    ids = [str(x) for x in resort.get("asws_extra") or []]
+    if not ids:
+        return {}
+    wfs = http_get(ASWS_WFS, params={
+        "service": "WFS", "version": "2.0.0", "request": "GetFeature",
+        "typeName": "WHSE_WATER_MANAGEMENT.SSL_SNOW_ASWS_STNS_SP", "outputFormat": "application/json",
+    }, tag=rid)
+    by_id = {f["properties"]["LOCATION_ID"]: f["properties"] for f in wfs.get("features", [])}
+    texts = {k: http_get(ASWS_DIR + fn, tag=rid, expect="text") for k, fn in ASWS_FILES.items()}
+    tz = tzinfo(cfg)
+    out = {}
+    for loc in ids:
+        st = by_id.get(loc)
+        if st is None:
+            status.note(rid, f"asws:{loc}", "station id not in the BC ASWS list")
+            continue
+        km = haversine_km(resort["lat"], resort["lon"], st["LATITUDE"], st["LONGITUDE"])
+        series = station_series(dict(st, LOCATION_ID=loc), texts, tz, km)
+        if series is None:
+            status.note(rid, f"asws:{loc}", f"{st.get('LOCATION_NAME')} has no data right now")
+            continue
+        status.ok(rid, f"asws:{loc}", f"{loc} {st.get('LOCATION_NAME')} ({km:.1f} km)")
+        out[f"asws:{loc}"] = series
+    return out
 
 
 # ---------------------------------------------------------------- c. resort report
@@ -265,6 +305,13 @@ def run(cfg: dict, status: Status, only: str | None, force: bool) -> int:
                 any_ok = True
                 for day, rec in res.items():
                     records.setdefault(day, {})[name] = rec
+            try:
+                for name, series in fetch_asws_extra(resort, cfg, status).items():
+                    any_ok = True
+                    for day, rec in series.items():
+                        records.setdefault(day, {})[name] = rec
+            except Exception as exc:
+                status.fail(rid, "asws_extra", str(exc))
             if any_ok:
                 status.mark_daily(f"{rid}:actuals")
         else:

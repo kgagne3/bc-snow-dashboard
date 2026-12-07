@@ -22,6 +22,9 @@ resorts:
     # is the nearest station with daily snow, so it is used instead. See README.
     eccc_climate_id: "1108906"
     asws_max_km: 60            # use BC snow stations within this distance
+    # Extra BC ASWS stations kept as separate verification sources (IDs checked 2026-12-07):
+    # Tenquille Lake 1D06P (1,680 m, north of Whistler), Tetrahedron 3A28P (1,420 m, Sea to Sky).
+    asws_extra: [1D06P, 3A28P]
     resort_report:
       enabled: true
       url: https://www.whistlerblackcomb.com/the-mountain/mountain-conditions/snow-and-weather-report.aspx

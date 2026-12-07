@@ -25,6 +25,16 @@ LEVELS = ["top", "mid", "base"]
 SOURCE_FIELDS = {"resort": "snow_cm", "asws": "new_snow_depth_cm", "eccc": "snow_cm"}
 
 
+def source_fields(records: dict) -> dict[str, str]:
+    """The fixed sources plus one per extra ASWS station (asws:<id>) found in the actuals."""
+    fields = dict(SOURCE_FIELDS)
+    for rec in records.values():
+        for name in rec:
+            if name.startswith("asws:") and name not in fields:
+                fields[name] = "new_snow_depth_cm"
+    return fields
+
+
 # ---------------------------------------------------------------- archive helpers
 
 def snapshot_issued(name: str) -> datetime | None:
@@ -109,6 +119,7 @@ def build_verification(resort: dict, cfg: dict) -> dict | None:
     dates = set(previous.get("elevations", {}).get("top", {}).keys()) | set(records.keys())
     dates = sorted(d for d in dates if datetime.fromisoformat(d).date() < today)
 
+    fields = source_fields(records)
     rows = []
     for date_iso in dates:
         D = datetime.fromisoformat(date_iso).date()
@@ -119,7 +130,7 @@ def build_verification(resort: dict, cfg: dict) -> dict | None:
                 forecast[str(lead)] = {**vals, "src": src}
         rec = records.get(date_iso, {})
         actual = {}
-        for name, field in SOURCE_FIELDS.items():
+        for name, field in fields.items():
             cell = rec.get(name) or {}
             actual[name] = cell.get(field)
         if not forecast and all(v is None for v in actual.values()):
@@ -132,7 +143,7 @@ def build_verification(resort: dict, cfg: dict) -> dict | None:
     bias = {}
     for lvl in LEVELS:
         bias[lvl] = {}
-        for source in SOURCE_FIELDS:
+        for source in fields:
             bias[lvl][source] = {}
             for lead in LEADS:
                 season, recent = [], []
@@ -158,14 +169,19 @@ def build_verification(resort: dict, cfg: dict) -> dict | None:
         "asws": {"label": "BC ASWS new snow (depth change)", "note": "Depth change understates new snow because the snowpack settles. SWE gain is in the actuals file."},
         "eccc": {"label": "ECCC station snow (climate-daily)", "note": "Village/station level. Data can lag by a day or more."},
     }
-    for name in ("asws", "eccc"):
-        for rec in records.values():
-            if rec.get(name):
-                sources[name].update({"station_id": rec[name].get("station_id"),
-                                      "station_name": rec[name].get("station_name"),
-                                      "station_elev_m": rec[name].get("station_elev_m"),
-                                      "distance_km": rec[name].get("distance_km")})
-                break
+    for name in fields:
+        if name.startswith("asws:"):
+            sources[name] = {"label": f"BC ASWS {name[5:]} (depth change)", "note": "Extra BC ASWS station listed in the config. Depth change understates new snow."}
+        if name in ("asws", "eccc") or name.startswith("asws:"):
+            if name not in sources:
+                sources[name] = {"label": name}
+            for rec in records.values():
+                if rec.get(name):
+                    sources[name].update({"station_id": rec[name].get("station_id"),
+                                          "station_name": rec[name].get("station_name"),
+                                          "station_elev_m": rec[name].get("station_elev_m"),
+                                          "distance_km": rec[name].get("distance_km")})
+                    break
 
     return {
         "resort": rid,

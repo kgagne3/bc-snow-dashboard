@@ -9,7 +9,17 @@
   const LEVEL_LABEL = { top: "Top", mid: "Mid", base: "Base" };
   const LEVEL_COLOR = { top: "#e8506a", mid: "#f0a04b", base: "#5a9fd4" };
   const LEADS = [1, 2, 3, 5, 7];
-  const SOURCE_LABEL = { resort: "Resort", asws: "BC ASWS", eccc: "ECCC" };
+  // Short column names. Extra ASWS stations come from the data as "asws:<id>".
+  function srcShort(name) {
+    if (name === "resort") return "Resort";
+    if (name === "eccc") return "ECCC";
+    if (name === "asws") return "BC ASWS";
+    return "ASWS " + name.slice(5);
+  }
+  // Measured sources in the order the verification file lists them.
+  function srcNames(v) {
+    return Object.keys(v.sources);
+  }
 
   const S = {
     index: null,
@@ -184,6 +194,7 @@
   // ---------- verification
   function renderVerify() {
     const v = S.verification;
+    const names = srcNames(v);
     if (!v) {
       $("verify").innerHTML = `<tbody><tr><td class="muted">No verification data yet.</td></tr></tbody>`;
       $("bias").innerHTML = "";
@@ -196,9 +207,9 @@
     const rows = v.rows.slice().reverse();
     const head = `<thead><tr><th rowspan="2">Date</th>` +
       `<th colspan="${LEADS.length}">Forecast, lead days (${LEVEL_LABEL[level]}, ${unitWord()})</th>` +
-      `<th colspan="3">Measured (${unitWord()})</th></tr>` +
+      `<th colspan="${names.length}">Measured (${unitWord()})</th></tr>` +
       `<tr>${LEADS.map((l) => `<th>${l}</th>`).join("")}` +
-      `<th>${SOURCE_LABEL.resort}</th><th>${SOURCE_LABEL.asws}</th><th>${SOURCE_LABEL.eccc}</th></tr></thead>`;
+      names.map((n) => `<th>${srcShort(n)}</th>`).join("") + `</tr></thead>`;
     const body = rows.map((r) => {
       const actual = r.actual[src];
       const cells = LEADS.map((l) => {
@@ -211,17 +222,17 @@
         const cls = absCm <= amber ? "ok" : absCm <= red ? "warn" : "bad";
         return `<td class="${cls}" title="error ${fmtErr(err)} ${unitWord()}">${fmtSnow(val)}<span class="err">${fmtErr(err)}</span></td>`;
       }).join("");
-      const meas = ["resort", "asws", "eccc"].map((s) => `<td>${fmtSnow(r.actual[s])}</td>`).join("");
+      const meas = names.map((s) => `<td>${fmtSnow(r.actual[s])}</td>`).join("");
       return `<tr><td class="side">${fmtDay(r.date)}</td>${cells}${meas}</tr>`;
     }).join("");
     $("verify").innerHTML = head + `<tbody>${body}</tbody>`;
 
     // bias
-    const bhead = `<thead><tr><th>Lead</th>` + ["resort", "asws", "eccc"].map((s) =>
-      `<th colspan="2">${SOURCE_LABEL[s]}</th>`).join("") + `</tr><tr><th></th>` +
-      ["resort", "asws", "eccc"].map(() => `<th>7 day</th><th>Season</th>`).join("") + `</tr></thead>`;
+    const bhead = `<thead><tr><th>Lead</th>` + names.map((s) =>
+      `<th colspan="2">${srcShort(s)}</th>`).join("") + `</tr><tr><th></th>` +
+      names.map(() => `<th>7 day</th><th>Season</th>`).join("") + `</tr></thead>`;
     const bbody = LEADS.map((l) => {
-      const cells = ["resort", "asws", "eccc"].map((s) => {
+      const cells = names.map((s) => {
         const b = (v.bias[level] && v.bias[level][s] && v.bias[level][s][String(l)]) || {};
         const r7 = b.last7 === null || b.last7 === undefined ? "–" : `${fmtErr(b.last7)} <span class="dim">(${b.last7_n})</span>`;
         const se = b.season === null || b.season === undefined ? "–" : `${fmtErr(b.season)} <span class="dim">(${b.season_n})</span>`;
@@ -242,7 +253,9 @@
   function populateLevelAndSource() {
     $("v-level").innerHTML = LEVELS.map((l) => `<option value="${l}">${LEVEL_LABEL[l]} (${S.resort.elevations_m[l]} m)</option>`).join("");
     $("v-level").value = S.vLevel;
-    $("v-source").innerHTML = ["resort", "asws", "eccc"].map((s) => `<option value="${s}">${SOURCE_LABEL[s]}</option>`).join("");
+    const names = S.verification ? srcNames(S.verification) : ["resort", "asws", "eccc"];
+    $("v-source").innerHTML = names.map((s) => `<option value="${s}">${srcShort(s)}</option>`).join("");
+    if (!names.includes(S.vSource)) S.vSource = names[0];
     $("v-source").value = S.vSource;
   }
 
