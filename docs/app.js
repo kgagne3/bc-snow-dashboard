@@ -37,6 +37,7 @@
     model: null,
     level: "top",
     units: { temp: "C", snow: "cm" },
+    expand: false, // show each model's dot and the "By model" column
   };
 
   // ---------- storage (per-viewer conveniences only; always in try/catch)
@@ -197,7 +198,7 @@
       const range = s && s.n > 1
         ? `<span class="ov-range" style="bottom:${(s.min * scale).toFixed(1)}px;height:${((s.max - s.min) * scale).toFixed(1)}px"></span>`
         : "";
-      const dots = models.map((m) => d.per[m] === null ? "" :
+      const dots = !S.expand ? "" : models.map((m) => d.per[m] === null ? "" :
         `<span class="ov-dot" style="bottom:${(d.per[m] * scale - 3).toFixed(1)}px;background:${MODEL_COLOR[m] || "#aaa"}" ` +
         `title="${MODEL_NAME[m] || m}: ${fmtSnow(d.per[m])} ${unitSnow()}"></span>`).join("");
       const p = dayParts(d.date);
@@ -215,7 +216,7 @@
   function renderOverviewTotals() {
     const t = totalsAll(S.level);
     const models = availableModels();
-    const head = `<thead><tr><th>Window</th><th>Estimate</th><th>By model</th></tr></thead>`;
+    const head = `<thead><tr><th>Window</th><th>Estimate</th>${S.expand ? "<th>By model</th>" : ""}</tr></thead>`;
     const rows = TOTALS.map(([k, lab]) => {
       const r = t[k];
       const s = r.s;
@@ -226,7 +227,7 @@
       return `<tr><th class="ov-win">${lab}<div><span class="chip ${ag.cls}">${ag.label} agreement</span></div></th>` +
         `<td><span class="ov-est">${s ? fmtSnow(s.med) : "–"}<span>${unitSnow()}</span></span>` +
         `<div class="dim">range ${range || "–"}</div></td>` +
-        `<td class="ov-models">${per}</td></tr>`;
+        (S.expand ? `<td class="ov-models">${per}</td>` : "") + `</tr>`;
     }).join("");
     $("overview-totals").innerHTML = head + `<tbody>${rows}</tbody>`;
   }
@@ -317,7 +318,8 @@
       }
     }
     items.push(`Model run time is not given by the Open-Meteo forecast API, so the issue time above is when this dashboard fetched the forecast.`);
-    $("notes").innerHTML = `<h2>Notes</h2><ul class="notes-list">` + items.map((i) => `<li>${i}</li>`).join("") + `</ul>`;
+    $("notes").innerHTML = `<details><summary><b>Notes</b> (${items.length})</summary>` +
+      `<ul class="notes-list">` + items.map((i) => `<li>${i}</li>`).join("") + `</ul></details>`;
   }
 
   function renderFooter() {
@@ -331,7 +333,27 @@
     $("model").value = S.model;
   }
 
+  // Per-model detail is hidden until asked for, so the overview stays readable.
+  function renderExpand() {
+    $("ov-toggle").textContent = S.expand ? "Hide models" : "Show each model";
+    $("ov-toggle").setAttribute("aria-expanded", String(S.expand));
+    $("ov-legend").hidden = !S.expand;
+    $("ov-legend").innerHTML = availableModels().map((m) =>
+      `<span><i class="dot" style="background:${MODEL_COLOR[m] || "#aaa"}"></i>${esc(MODEL_NAME[m] || m)}</span>`).join("") +
+      `<span><i class="dot" style="background:var(--muted)"></i>range</span>`;
+  }
+  function wireExpand() {
+    $("ov-toggle").addEventListener("click", () => {
+      S.expand = !S.expand;
+      storeSet("snow.ovExpand", S.expand);
+      renderExpand();
+      renderOverview();
+      renderOverviewTotals();
+    });
+  }
+
   function renderAll() {
+    renderExpand();
     renderOverview();
     renderOverviewTotals();
     renderLevelButtons();
@@ -404,9 +426,11 @@
   async function init() {
     S.units = Object.assign({ temp: "C", snow: "cm" }, storeGet("snow.units", {}));
     // Key is new so that a level saved from an earlier visit does not override the mid default.
+    S.expand = storeGet("snow.ovExpand", false) === true;
     S.level = storeGet("snow.elev", "mid");
     if (!LEVELS.includes(S.level)) S.level = "mid";
     wireControls();
+    wireExpand();
 
     try {
       S.index = await getJSON(`${DATA}index.json`);

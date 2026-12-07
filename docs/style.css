@@ -184,3 +184,15 @@ input[type="date"] {
   .ov-day { font-size: 11px; }
   .ov-val { font-size: 11px; }
 }
+
+/* ---------- overview: show each model on demand ---------- */
+.ov-toggle {
+  background: var(--card-2); color: var(--text);
+  border: 1px solid var(--line); border-radius: 6px;
+  padding: 4px 8px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap;
+}
+.ov-toggle[aria-expanded="true"] { border-color: var(--rain); }
+details summary { cursor: pointer; color: var(--muted); }
+details[open] summary { margin-bottom: 6px; }
+
+[hidden] { display: none !important; }

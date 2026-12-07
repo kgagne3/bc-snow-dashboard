@@ -36,13 +36,11 @@
         <h2>Snow outlook, all models</h2>
         <div class="seg" id="level" role="group" aria-label="Elevation"></div>
       </div>
-      <div class="legend">
-        <span><i class="dot" style="background:var(--gem)"></i>GEM</span>
-        <span><i class="dot" style="background:var(--ecmwf)"></i>ECMWF</span>
-        <span><i class="dot" style="background:var(--gfs)"></i>GFS</span>
-        <span><i class="dot" style="background:var(--muted)"></i>range</span>
-        <span><span class="key snow"></span>estimate (median)</span>
+      <div class="row" style="margin-bottom: 6px">
+        <span class="hint" style="margin: 0">Bar is the median of all models. Line is the range.</span>
+        <button type="button" id="ov-toggle" class="ov-toggle" aria-expanded="false">Show each model</button>
       </div>
+      <div class="legend" id="ov-legend" hidden></div>
       <div class="scroll"><div id="overview-days" class="ov-days"></div></div>
       <div class="scroll"><table id="overview-totals" class="ov-totals"></table></div>
       <p class="hint" style="margin-top: 6px">Estimate is the median of the models, so one outlier cannot pull it far. Agreement shows how close the models are: high means within 30% of each other, medium within 70%, low beyond that. Tap a day to jump to its periods.</p>
