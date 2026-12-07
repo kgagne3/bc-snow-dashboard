@@ -42,7 +42,7 @@ jobs:
           SNOW_CONTACT_EMAIL: ${{ vars.SNOW_CONTACT_EMAIL }}
         run: python scripts/fetch_previous_runs.py
 
-      - name: Actuals: ECCC, BC ASWS, resort report (once a day)
+      - name: "Actuals: ECCC, BC ASWS, resort report (once a day)"
         env:
           SNOW_CONTACT_EMAIL: ${{ vars.SNOW_CONTACT_EMAIL }}
         run: python scripts/fetch_actuals.py
