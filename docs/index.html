@@ -18,7 +18,6 @@
     </div>
     <div class="controls">
       <label class="ctl">Resort <select id="resort"></select></label>
-      <label class="ctl">Model <select id="model"></select></label>
       <div class="seg" id="temp-units" role="group" aria-label="Temperature units">
         <button type="button" data-v="C">°C</button><button type="button" data-v="F">°F</button>
       </div>
@@ -30,25 +29,31 @@
 
   <main>
     <p id="message" class="message" hidden></p>
-    <p id="issued" class="muted small"></p>
+    <p id="issued" class="muted small" style="margin: 0 0 8px"></p>
 
-    <section class="card">
-      <h2>16-day outlook</h2>
-      <p class="hint">Snow <span class="key snow"></span> and rain <span class="key rain"></span> per AM, PM and night period. Tap a day to jump to it in the table below.</p>
-      <div class="scroll"><div id="grid" class="grid"></div></div>
-    </section>
-
-    <section class="card">
-      <h2>Snow totals</h2>
-      <div id="totals" class="totals"></div>
+    <section class="card" id="overview">
+      <div class="row">
+        <h2>Snow outlook, all models</h2>
+        <div class="seg" id="level" role="group" aria-label="Elevation"></div>
+      </div>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--gem)"></i>GEM</span>
+        <span><i class="dot" style="background:var(--ecmwf)"></i>ECMWF</span>
+        <span><i class="dot" style="background:var(--gfs)"></i>GFS</span>
+        <span><i class="dot" style="background:var(--muted)"></i>range</span>
+        <span><span class="key snow"></span>estimate (median)</span>
+      </div>
+      <div class="scroll"><div id="overview-days" class="ov-days"></div></div>
+      <div class="scroll"><table id="overview-totals" class="ov-totals"></table></div>
+      <p class="hint" style="margin-top: 6px">Estimate is the median of the models, so one outlier cannot pull it far. Agreement shows how close the models are: high means within 30% of each other, medium within 70%, low beyond that. Tap a day to jump to its periods.</p>
     </section>
 
     <section class="card" id="table-section">
       <div class="row">
         <h2>Periods</h2>
-        <div class="seg" id="level" role="group" aria-label="Elevation"></div>
+        <label class="ctl">Model <select id="model"></select></label>
       </div>
-      <p class="hint">Night runs 18:00 to 06:00 and is listed under the date it starts on. Feels like shows the period low.</p>
+      <p class="hint">Night runs 18:00 to 06:00 and is listed under the date it starts on. Feels low is the period low.</p>
       <div class="scroll table-scroll" id="table-scroll"><table id="table"></table></div>
     </section>
 

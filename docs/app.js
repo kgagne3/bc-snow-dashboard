@@ -1,4 +1,4 @@
-/* BC Snow Forecast: resort picker, 16-day outlook, totals and period table.
+/* BC Snow Forecast: resort picker, all-model overview, totals and period table.
  * Plain DOM code, no framework, no chart library. Data comes from docs/data/. */
 (() => {
   "use strict";
@@ -8,7 +8,9 @@
   const LEVELS = ["top", "mid", "base"];
   const LEVEL_LABEL = { top: "Top", mid: "Mid", base: "Base" };
   const PERIODS = [["am", "AM"], ["pm", "PM"], ["night", "Night"]];
-  const TOTALS = [["snow_24h", "next 24 h"], ["snow_48h", "next 48 h"], ["snow_7d", "7 days"], ["snow_16d", "16 days"]];
+  const TOTALS = [["snow_24h", "Next 24 h"], ["snow_48h", "Next 48 h"], ["snow_7d", "7 days"], ["snow_16d", "16 days"]];
+  const MODEL_NAME = { gem_seamless: "GEM", ecmwf_ifs025: "ECMWF", gfs_seamless: "GFS" };
+  const MODEL_COLOR = { gem_seamless: "#ffd166", ecmwf_ifs025: "#58c28a", gfs_seamless: "#c792ea" };
   const ICONS = {
     0: "☀️", 1: "🌤️", 2: "⛅", 3: "☁️", 45: "🌫️", 48: "🌫️",
     51: "🌦️", 53: "🌦️", 55: "🌦️", 56: "🌧️", 57: "🌧️",
@@ -56,6 +58,13 @@
     if (cm === null || cm === undefined) return "–";
     if (S.units.snow === "in") return (cm / 2.54).toFixed(1);
     return cm.toFixed(1);
+  }
+  // Compact value for the 16 daily columns: whole cm, "·" for trace amounts.
+  function fmtDaily(cm) {
+    if (cm === null || cm === undefined) return "–";
+    const v = S.units.snow === "in" ? cm / 2.54 : cm;
+    if (v < 0.5) return "·";
+    return S.units.snow === "in" ? v.toFixed(1) : String(Math.round(v));
   }
   function fmtRain(mm) {
     if (mm === null || mm === undefined) return "–";
@@ -106,68 +115,117 @@
     return all.filter((m) => S.latest.models[m]);
   }
 
-  // ---------- rendering
-  function renderGrid() {
-    const days = levelDays().slice(1); // today onward (16 days)
-    const mo = modelObj();
-    let max = 1;
-    for (const l of LEVELS) {
-      for (const d of mo.levels[l].days.slice(1)) {
-        for (const [k] of PERIODS) {
-          max = Math.max(max, d[k].snow || 0, d[k].rain || 0);
-        }
-      }
+  // ---------- combining models
+  // Median, low and high of the values that are present. Null when none are.
+  function summarize(vals) {
+    const v = vals.filter((x) => x !== null && x !== undefined).sort((a, b) => a - b);
+    if (!v.length) return null;
+    const i = Math.floor(v.length / 2);
+    const med = v.length % 2 ? v[i] : (v[i - 1] + v[i]) / 2;
+    return { med, min: v[0], max: v[v.length - 1], n: v.length };
+  }
+  // Agreement from the spread relative to the estimate. Small totals use a floor of 2 cm
+  // so that a few millimetres of difference does not read as a big disagreement.
+  function agreement(s) {
+    if (!s) return { label: "–", cls: "" };
+    if (s.n < 2) return { label: "1 model", cls: "low" };
+    const spread = (s.max - s.min) / Math.max(s.med, 2);
+    if (spread <= 0.3) return { label: "high", cls: "high" };
+    if (spread <= 0.7) return { label: "medium", cls: "med" };
+    return { label: "low", cls: "low" };
+  }
+  // Daily snow for the 16 forecast days at one elevation, one value per model.
+  function dailyAll(level) {
+    const models = availableModels();
+    const byDate = {};
+    for (const m of models) {
+      byDate[m] = Object.fromEntries(S.latest.models[m].levels[level].days.map((d) => [d.date, d]));
     }
+    const first = S.latest.models[models[0]].levels[level].days;
+    return first.slice(1).map((d) => {
+      const per = {};
+      for (const m of models) {
+        const row = byDate[m][d.date];
+        per[m] = row ? row.calendar.snow : null;
+      }
+      return { date: d.date, per, s: summarize(Object.values(per)) };
+    });
+  }
+  // Totals for the four windows at one elevation, one value per model.
+  function totalsAll(level) {
+    const models = availableModels();
+    const out = {};
+    for (const [k] of TOTALS) {
+      const per = {};
+      for (const m of models) per[m] = S.latest.models[m].levels[level].totals[k];
+      out[k] = { per, s: summarize(Object.values(per)) };
+    }
+    return out;
+  }
+
+  // ---------- rendering
+  function renderOverview() {
+    const days = dailyAll(S.level);
+    const models = availableModels();
+    let max = 3;
+    for (const d of days) {
+      for (const m of models) if (d.per[m] !== null) max = Math.max(max, d.per[m]);
+    }
+    const H = 88; // track height, px
+    const scale = H / max;
     const today = todayIso();
-    const scale = 74 / max; // bar height, px, for the 74 px track
-    const head = `<div class="g-label"></div>` + days.map((d, i) => {
+    $("overview-days").innerHTML = days.map((d, i) => {
+      const s = d.s;
+      const bar = s ? s.med * scale : 0;
+      const range = s && s.n > 1
+        ? `<span class="ov-range" style="bottom:${(s.min * scale).toFixed(1)}px;height:${((s.max - s.min) * scale).toFixed(1)}px"></span>`
+        : "";
+      const dots = models.map((m) => d.per[m] === null ? "" :
+        `<span class="ov-dot" style="bottom:${(d.per[m] * scale - 3).toFixed(1)}px;background:${MODEL_COLOR[m] || "#aaa"}" ` +
+        `title="${MODEL_NAME[m] || m}: ${fmtSnow(d.per[m])} ${unitSnow()}"></span>`).join("");
       const p = dayParts(d.date);
-      const isToday = d.date === today;
-      return `<div class="g-day${isToday ? " today" : ""}" data-idx="${i + 1}">${p.wd}<br>${p.md}</div>`;
+      const title = s ? `${p.wd} ${p.md}: estimate ${fmtSnow(s.med)} ${unitSnow()}, range ${fmtSnow(s.min)} to ${fmtSnow(s.max)}` : `${p.wd} ${p.md}`;
+      return `<div class="ov-col${d.date === today ? " today" : ""}" data-idx="${i + 1}" role="button" tabindex="0" title="${esc(title)}">` +
+        `<div class="ov-val">${s ? fmtDaily(s.med) : "–"}</div>` +
+        `<div class="ov-track" style="height:${H}px"><span class="ov-bar" style="height:${bar.toFixed(1)}px"></span>${range}${dots}</div>` +
+        `<div class="ov-day">${p.wd}<br>${p.md}</div></div>`;
     }).join("");
-
-    const rows = LEVELS.map((l) => {
-      const lv = mo.levels[l];
-      const cells = lv.days.slice(1).map((d, i) => {
-        const isToday = d.date === today;
-        const bars = PERIODS.map(([k, lab]) => {
-          const s = d[k].snow || 0;
-          const r = d[k].rain || 0;
-          return `<span class="pc" title="${lab}: snow ${fmtSnow(d[k].snow)} ${unitSnow()}, rain ${fmtRain(d[k].rain)}">` +
-            `<span class="bar snow" style="height:${(s * scale).toFixed(1)}px"></span>` +
-            `<span class="bar rain" style="height:${(r * scale).toFixed(1)}px"></span></span>`;
-        }).join("");
-        return `<button type="button" class="g-cell${isToday ? " today" : ""}" data-idx="${i + 1}" aria-label="${dayParts(d.date).wd} ${dayParts(d.date).md}">` +
-          `<span class="bars">${bars}</span>` +
-          `<span class="g-tot">${fmtSnow(d.calendar.snow)}</span>` +
-          `<span class="g-tot rain">${fmtRain(d.calendar.rain)}</span></button>`;
-      }).join("");
-      return `<div class="g-label">${LEVEL_LABEL[l]}<span>${fmtElev(lv.elevation_m)}</span></div>${cells}`;
-    }).join("");
-
-    $("grid").innerHTML = head + rows;
-    for (const el of $("grid").querySelectorAll("[data-idx]")) {
+    for (const el of $("overview-days").querySelectorAll(".ov-col")) {
       el.addEventListener("click", () => scrollToDay(Number(el.dataset.idx)));
     }
   }
 
-  function renderTotals() {
-    const mo = modelObj();
-    const head = `<div class="tot-row"><div class="tot-label"></div>` +
-      TOTALS.map(([, lab]) => `<div class="tot-head">${lab}</div>`).join("") + `</div>`;
-    const rows = LEVELS.map((l) => {
-      const t = mo.levels[l].totals;
-      const cells = TOTALS.map(([k]) => `<div class="tot"><b>${fmtSnow(t[k])}</b><span>${unitSnow()}</span></div>`).join("");
-      return `<div class="tot-row"><div class="tot-label">${LEVEL_LABEL[l]} · ${fmtElev(mo.levels[l].elevation_m)}</div>${cells}</div>`;
+  function renderOverviewTotals() {
+    const t = totalsAll(S.level);
+    const models = availableModels();
+    const head = `<thead><tr><th>Window</th><th>Estimate</th><th>By model</th></tr></thead>`;
+    const rows = TOTALS.map(([k, lab]) => {
+      const r = t[k];
+      const s = r.s;
+      const ag = agreement(s);
+      const range = s && s.n > 1 ? `${fmtSnow(s.min)} – ${fmtSnow(s.max)} ${unitSnow()}` : "";
+      const per = models.map((m) =>
+        `<span class="ov-per"><i style="background:${MODEL_COLOR[m] || "#aaa"}"></i>${MODEL_NAME[m] || m} ${fmtSnow(r.per[m])}</span>`).join("");
+      return `<tr><th class="ov-win">${lab}<div><span class="chip ${ag.cls}">${ag.label} agreement</span></div></th>` +
+        `<td><span class="ov-est">${s ? fmtSnow(s.med) : "–"}<span>${unitSnow()}</span></span>` +
+        `<div class="dim">range ${range || "–"}</div></td>` +
+        `<td class="ov-models">${per}</td></tr>`;
     }).join("");
-    $("totals").innerHTML = head + rows;
+    $("overview-totals").innerHTML = head + `<tbody>${rows}</tbody>`;
   }
 
   function renderLevelButtons() {
     $("level").innerHTML = LEVELS.map((l) =>
-      `<button type="button" data-v="${l}" aria-pressed="${S.level === l}">${LEVEL_LABEL[l]}</button>`).join("");
+      `<button type="button" data-v="${l}" aria-pressed="${S.level === l}">${LEVEL_LABEL[l]} · ${fmtElev(modelObj().levels[l].elevation_m)}</button>`).join("");
     for (const b of $("level").querySelectorAll("button")) {
-      b.addEventListener("click", () => { S.level = b.dataset.v; storeSet("snow.level", S.level); renderLevelButtons(); renderTable(); });
+      b.addEventListener("click", () => {
+        S.level = b.dataset.v;
+        storeSet("snow.level", S.level);
+        renderOverview();
+        renderOverviewTotals();
+        renderLevelButtons();
+        renderTable();
+      });
     }
   }
 
@@ -183,7 +241,7 @@
 
     const rowDefs = [
       ["Weather", (p) => `<span class="code">${ICONS[p.code] || "–"}</span>`],
-      ["Wind km/h", (p) => p.wind === null ? "–" : `${arrowFor(p.dir)}${Math.round(p.wind)}<div class="dim small">gust ${p.gust === null ? "–" : Math.round(p.gust)}</div>`],
+      ["Wind km/h", (p) => p.wind === null ? "–" : `${arrowFor(p.dir)}${Math.round(p.wind)}<div class="dim">gust ${p.gust === null ? "–" : Math.round(p.gust)}</div>`],
       ["Snow " + unitSnow(), (p) => `<span class="${p.snow > 0 ? "snowy" : ""}">${fmtSnow(p.snow)}</span>`],
       ["Rain " + (unitSnow() === "in" ? "in" : "mm"), (p) => `<span class="${p.rain > 0 ? "rainy" : ""}">${fmtRain(p.rain)}</span>`],
       ["Max °" + S.units.temp, (p) => fmtTemp(p.tmax)],
@@ -205,7 +263,7 @@
     const target = $(`day-${i}`);
     const wrap = $("table-scroll");
     if (target && wrap) {
-      wrap.scrollTo({ left: Math.max(0, target.offsetLeft - 90), behavior: "smooth" });
+      wrap.scrollTo({ left: Math.max(0, target.offsetLeft - 80), behavior: "smooth" });
     }
     $("table-section").scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -214,17 +272,22 @@
     const items = [];
     const mo = modelObj();
     if (mo.unsupported && mo.unsupported.length) {
-      items.push(`${esc(S.model)} does not provide: ${mo.unsupported.map(esc).join(", ")}. Those values show as “–”.`);
+      items.push(`${esc(MODEL_NAME[S.model] || S.model)} does not provide: ${mo.unsupported.map(esc).join(", ")}. Those values show as “–”.`);
     }
     const missing = [S.latest.primary, ...(S.latest.compare || [])].filter((m) => !S.latest.models[m]);
-    if (missing.length) items.push(`Not in this run: ${missing.map(esc).join(", ")}.`);
+    if (missing.length) items.push(`Not in this run: ${missing.map((m) => esc(MODEL_NAME[m] || m)).join(", ")}.`);
+    // Longer windows disagree more; say so when the 16-day estimate is weak.
+    const t16 = summarize(availableModels().map((m) => S.latest.models[m].levels[S.level].totals.snow_16d));
+    if (agreement(t16).cls === "low") {
+      items.push("The models disagree strongly over 16 days. Treat the 16-day figure as a rough range, not a forecast.");
+    }
     const src = (S.status && S.status.sources && S.status.sources[S.resort.id]) || {};
     for (const [name, rec] of Object.entries(src)) {
       if (!rec.ok && name !== "forecast" && !name.startsWith("forecast:")) {
         items.push(`${esc(name)}: ${esc(rec.message || "no data")}`);
       }
     }
-    items.push(`Model run time: not given by the Open-Meteo forecast API, so the issue time above is when this dashboard fetched the forecast.`);
+    items.push(`Model run time is not given by the Open-Meteo forecast API, so the issue time above is when this dashboard fetched the forecast.`);
     $("notes").innerHTML = `<h2>Notes</h2><ul class="notes-list">` + items.map((i) => `<li>${i}</li>`).join("") + `</ul>`;
   }
 
@@ -233,9 +296,15 @@
     $("updated").textContent = `Last data update: ${fmtStamp(S.status && S.status.updated_utc)}`;
   }
 
+  function renderModelSelect(models) {
+    $("model").innerHTML = models.map((m) =>
+      `<option value="${esc(m)}">${esc(MODEL_NAME[m] || m)}${m === S.latest.primary ? " (primary)" : ""}</option>`).join("");
+    $("model").value = S.model;
+  }
+
   function renderAll() {
-    renderGrid();
-    renderTotals();
+    renderOverview();
+    renderOverviewTotals();
     renderLevelButtons();
     renderTable();
     renderNotes();
@@ -268,10 +337,7 @@
     const saved = storeGet("snow.model", null);
     S.model = models.includes(saved) ? saved : S.latest.primary;
     if (!models.includes(S.model)) S.model = models[0];
-
-    $("model").innerHTML = models.map((m) =>
-      `<option value="${esc(m)}">${esc(m)}${m === S.latest.primary ? " (primary)" : ""}</option>`).join("");
-    $("model").value = S.model;
+    renderModelSelect(models);
 
     renderAll();
   }
@@ -292,7 +358,8 @@
     $("model").addEventListener("change", (e) => {
       S.model = e.target.value;
       storeSet("snow.model", S.model);
-      renderAll();
+      renderTable();
+      renderNotes();
     });
     for (const [id, key] of [["temp-units", "temp"], ["snow-units", "snow"]]) {
       for (const b of $(id).querySelectorAll("button")) {
