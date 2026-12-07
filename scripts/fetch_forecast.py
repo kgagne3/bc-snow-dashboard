@@ -9,12 +9,15 @@ Usage: python scripts/fetch_forecast.py [--resort ID]
 """
 from __future__ import annotations
 
+import math
 from datetime import datetime, time, timedelta
 
 from common import (DATA_DIR, Status, http_get, load_config, local_now, log, parse_args,
                     select_resorts, setup_logging, snapshot_stamp, utc_iso, utc_now, write_json)
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+ENSEMBLE_URL = "https://ensemble-api.open-meteo.com/v1/ensemble"
+ENSEMBLE_PREFIX = "ens:"  # "ens:gfs_seamless" means the GFS ensemble, averaged over its members
 HOURLY = [
     "temperature_2m", "apparent_temperature", "relative_humidity_2m", "precipitation",
     "rain", "snowfall", "freezing_level_height", "wind_speed_10m", "wind_direction_10m",
@@ -24,10 +27,44 @@ LEVELS = ["top", "mid", "base"]
 PAST_DAYS = 2  # gives yesterday's columns in the table
 
 
+def ensemble_mean(h: dict) -> dict:
+    """Average the control run and every member at each hour, so an ensemble reads like one model.
+
+    Wind direction is averaged as a unit vector (so 350 and 10 give 0, not 180). Weather code
+    takes the most severe member, matching how the period summaries pick the worst code.
+    """
+    n = len(h["time"])
+    out = {"time": h["time"]}
+    for v in HOURLY:
+        cols = [h[k] for k in h if k == v or k.startswith(v + "_member")]
+        if not cols:
+            continue
+        vals = []
+        for i in range(n):
+            xs = [c[i] for c in cols if c[i] is not None]
+            if not xs:
+                vals.append(None)
+            elif v == "wind_direction_10m":
+                sx = sum(math.sin(math.radians(x)) for x in xs)
+                cx = sum(math.cos(math.radians(x)) for x in xs)
+                vals.append(math.degrees(math.atan2(sx, cx)) % 360)
+            elif v == "weather_code":
+                vals.append(max(xs))
+            else:
+                vals.append(sum(xs) / len(xs))
+        out[v] = vals
+    return out
+
+
 def request_model(resort: dict, cfg: dict, model: str) -> dict:
-    """Return the model object for one resort and one Open-Meteo model."""
+    """Return the model object for one resort and one model.
+
+    `model` is an Open-Meteo model id, or "ens:<id>" for that model's ensemble (members averaged).
+    """
     s = cfg["settings"]
     els = [resort["elevations"][lvl] for lvl in LEVELS]
+    ensemble = model.startswith(ENSEMBLE_PREFIX)
+    api_model = model[len(ENSEMBLE_PREFIX):] if ensemble else model
     params = {
         "latitude": ",".join([str(resort["lat"])] * len(LEVELS)),
         "longitude": ",".join([str(resort["lon"])] * len(LEVELS)),
@@ -36,14 +73,16 @@ def request_model(resort: dict, cfg: dict, model: str) -> dict:
         "timezone": s["timezone"],
         "forecast_days": s["forecast_days"],
         "past_days": PAST_DAYS,
-        "models": model,
+        "models": api_model,
         "wind_speed_unit": "kmh",
     }
-    payload = http_get(FORECAST_URL, params=params, tag=resort["id"])
+    payload = http_get(ENSEMBLE_URL if ensemble else FORECAST_URL, params=params, tag=resort["id"])
     if isinstance(payload, dict):  # Open-Meteo reports errors as a JSON object
         raise RuntimeError(f"{model}: {payload.get('reason', payload)}")
     if len(payload) != len(LEVELS):
         raise RuntimeError(f"{model}: expected {len(LEVELS)} locations, got {len(payload)}")
+    if ensemble:
+        payload = [{"hourly": ensemble_mean(loc["hourly"])} for loc in payload]
 
     # Variables that the model does not provide come back as all-null. Drop them and record it.
     unsupported = []

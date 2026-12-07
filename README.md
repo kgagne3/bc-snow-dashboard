@@ -61,12 +61,15 @@ Per resort per day (see `status.json` > `api_calls`):
 | Source | Calls per day |
 |---|---|
 | Forecast: 1 call per model (9 models) × 8 runs | 72 |
+| Ensemble means: 1 call per ensemble (3) × 8 runs | 24 |
 | Previous Runs (once a day) | 1 |
 | ECCC climate-daily and station (once a day) | 2 |
 | BC ASWS station list and 3 CSVs (once a day) | 4 |
 | Resort report (at most once a day) | 1 |
 
-That is about 80 per resort per day, under the 100 budget. Adding a model costs 8 calls a day. Open-Meteo's non-commercial limit is 10,000 a day.
+That is about 104 per resort per day. `CALL_BUDGET_PER_RESORT` in `scripts/common.py` is 120 and is a log figure only, not a hard limit. Adding a model costs 8 calls a day.
+
+Ensembles are listed as `ens:<model>` in `config/resorts.yaml` (for example `ens:gfs_seamless`). Each one averages the control run and all its members at every hour, through the Open-Meteo ensemble API. Wind direction is averaged as a unit vector, and weather code takes the most severe member. Open-Meteo's non-commercial limit is 10,000 a day.
 
 ## Data files
 

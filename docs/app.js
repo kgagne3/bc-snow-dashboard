@@ -13,11 +13,13 @@
     gem_seamless: "GEM", ecmwf_ifs025: "ECMWF", gfs_seamless: "GFS", icon_seamless: "ICON",
     ukmo_seamless: "UKMO", meteofrance_seamless: "Météo-France", gem_hrdps_continental: "HRDPS",
     gfs_hrrr: "HRRR", ncep_nbm_conus: "NBM",
+    "ens:gfs_seamless": "GFS ens", "ens:ecmwf_ifs025": "ECMWF ens", "ens:gem_global": "GEM ens",
   };
   const MODEL_COLOR = {
     gem_seamless: "#ffd166", ecmwf_ifs025: "#58c28a", gfs_seamless: "#c792ea", icon_seamless: "#f4a261",
     ukmo_seamless: "#4cc9f0", meteofrance_seamless: "#b5e48c", gem_hrdps_continental: "#7ae7c7",
     gfs_hrrr: "#a0c4ff", ncep_nbm_conus: "#ff9ff3",
+    "ens:gfs_seamless": "#e6ccff", "ens:ecmwf_ifs025": "#a8f0c6", "ens:gem_global": "#fff3c4",
   };
   const ICONS = {
     0: "☀️", 1: "🌤️", 2: "⛅", 3: "☁️", 45: "🌫️", 48: "🌫️",
