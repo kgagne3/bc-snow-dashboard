@@ -1,0 +1,64 @@
+name: update
+
+on:
+  schedule:
+    # Every 3 hours at minute 17 (UTC). The 15:17 UTC run is about 07:17 Pacific,
+    # which is when the once-a-day jobs run (see DAILY_HOUR in scripts/common.py).
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One pipeline at a time. Never cancel a run that is already fetching.
+concurrency:
+  group: snow-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install requirements
+        run: pip install -r requirements.txt
+
+      # Each script exits 0 on partial failure and writes problems to docs/data/status.json.
+      # The once-a-day jobs (previous runs, actuals, resort report) gate themselves.
+      - name: Forecast (every run)
+        env:
+          SNOW_CONTACT_EMAIL: ${{ vars.SNOW_CONTACT_EMAIL }}
+        run: python scripts/fetch_forecast.py
+
+      - name: Previous-run forecasts (once a day)
+        env:
+          SNOW_CONTACT_EMAIL: ${{ vars.SNOW_CONTACT_EMAIL }}
+        run: python scripts/fetch_previous_runs.py
+
+      - name: Actuals: ECCC, BC ASWS, resort report (once a day)
+        env:
+          SNOW_CONTACT_EMAIL: ${{ vars.SNOW_CONTACT_EMAIL }}
+        run: python scripts/fetch_actuals.py
+
+      - name: Build index and verification
+        run: python scripts/build_index.py
+
+      - name: Commit data if anything changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data
+          if git diff --cached --quiet; then
+            echo "No data changes"
+          else
+            git commit -m "data: update $(date -u +'%Y-%m-%d %H:%M UTC')"
+            git pull --rebase --autostash
+            git push
+          fi

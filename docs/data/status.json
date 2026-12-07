@@ -1,0 +1,59 @@
+{
+ "sources": {
+  "whistler": {
+   "forecast": {
+    "ok": true,
+    "utc": "2026-12-07T17:38:09Z",
+    "message": "3 of 3 models"
+   },
+   "previous_runs": {
+    "ok": true,
+    "utc": "2026-12-07T17:34:50Z",
+    "message": "14 days"
+   },
+   "asws": {
+    "ok": true,
+    "utc": "2026-12-07T17:35:22Z",
+    "message": "3A20P Callaghan Creek (13.8 km)"
+   },
+   "resort_report": {
+    "ok": false,
+    "utc": "2026-12-07T17:35:22Z",
+    "message": "resort site returned an error page instead of the report (it may be refusing this client); nothing written for today"
+   },
+   "verification": {
+    "ok": true,
+    "utc": "2026-12-07T17:38:10Z",
+    "message": "67 days"
+   }
+  },
+  "_all": {
+   "index": {
+    "ok": true,
+    "utc": "2026-12-07T17:38:10Z",
+    "message": "1 resorts"
+   }
+  }
+ },
+ "errors": [
+  {
+   "utc": "2026-12-07T17:35:22Z",
+   "resort": "whistler",
+   "source": "resort_report",
+   "message": "resort site returned an error page instead of the report (it may be refusing this client); nothing written for today"
+  }
+ ],
+ "daily_done": {
+  "whistler:previous_runs": "2026-12-07",
+  "whistler:actuals": "2026-12-07",
+  "whistler:resort_report": "2026-12-07"
+ },
+ "api_calls": {
+  "date": "2026-12-07",
+  "by_resort": {
+   "whistler": 14
+  },
+  "budget_per_resort": 100
+ },
+ "updated_utc": "2026-12-07T17:38:10Z"
+}

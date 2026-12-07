@@ -1,0 +1,119 @@
+# BC Snow Dashboard
+
+A free, static snow forecast dashboard for BC ski resorts, modelled on the Snow-Forecast.com resort view. It starts with Whistler Blackcomb. Sun Peaks and Revelstoke are set up but disabled.
+
+- **Forecast** (`docs/index.html`): 16-day snow and rain bars at top, mid and base elevations, a totals strip, and an AM / PM / night table with temperature, feels like, humidity, wind and freezing level.
+- **History and verification** (`docs/history.html`): how the forecast for any day changed across the last 7 days of runs, forecast against measured snow at lead 1, 2, 3, 5 and 7 days, and bias by source.
+
+No backend and no front-end build. A GitHub Actions cron job runs Python scripts that write JSON into `docs/data/` and commit it. GitHub Pages serves `docs/`.
+
+## Layout
+
+```
+config/resorts.yaml              resorts, elevations, stations, models, settings
+scripts/common.py                HTTP with retries, time zones, JSON writing, status.json
+scripts/fetch_forecast.py        Open-Meteo forecast: 3 elevations, 16 days, all models
+scripts/fetch_previous_runs.py   Open-Meteo Previous Runs: lead days 1-7, last 14 days (daily)
+scripts/fetch_actuals.py         ECCC climate-daily, BC ASWS, resort report (daily)
+scripts/build_index.py           index.json, archive pruning, verification.json
+scripts/find_stations.py         list nearby ECCC and ASWS stations for a resort
+docs/index.html, app.js, style.css           forecast page
+docs/history.html, history.js                history and verification page
+docs/data/                       generated JSON, committed by the workflow
+.github/workflows/update.yml     schedule, run, commit
+```
+
+Python 3.12 with `requests` and `pyyaml` only (pinned in `requirements.txt`).
+
+## Run it locally
+
+```bash
+pip install -r requirements.txt
+python scripts/fetch_forecast.py                 # every enabled resort
+python scripts/fetch_forecast.py --resort whistler
+python scripts/fetch_previous_runs.py --force    # once-a-day jobs; --force ignores the daily gate
+python scripts/fetch_actuals.py --force
+python scripts/build_index.py
+python -m http.server 8000 --directory docs      # then open http://localhost:8000
+```
+
+Every script exits 0 on partial failure. Problems go into `docs/data/status.json`, which the pages show.
+
+## Add a resort
+
+1. `python scripts/find_stations.py --resort <id>` lists the nearest ECCC stations (with recent daily snow) and BC ASWS stations (with distance and elevation).
+2. Fill in `eccc_climate_id` (or leave it `null` if no station has daily snow), check `elevations`, and optionally set `resort_report.url`.
+3. Set `enabled: true`, run the scripts, then commit. No code changes are needed.
+
+## Set up GitHub Pages
+
+1. Push this repo to GitHub.
+2. **Settings > Pages > Build and deployment > Deploy from a branch > `main` / `/docs`.**
+3. Optional: **Settings > Secrets and variables > Actions > Variables**, add `SNOW_CONTACT_EMAIL`. It goes into the User-Agent that the scripts send. Without it, the User-Agent has no contact address. The workflow already sets `contents: write`, so no repo-level permission change is needed.
+4. Run the workflow once from the Actions tab (`workflow_dispatch`) to check it.
+
+The cron runs at minute 17 every 3 hours (UTC). The once-a-day jobs run on the first run at or after 07:00 Pacific, and `status.json` records that they are done so they do not repeat.
+
+## API budget
+
+Per resort per day (see `status.json` > `api_calls`):
+
+| Source | Calls per day |
+|---|---|
+| Forecast: 1 call per model (3 models) × 8 runs | 24 |
+| Previous Runs (once a day) | 1 |
+| ECCC climate-daily and station (once a day) | 2 |
+| BC ASWS station list and 3 CSVs (once a day) | 4 |
+| Resort report (at most once a day) | 1 |
+
+That is about 32 per resort per day, under the 100 budget. Open-Meteo's non-commercial limit is 10,000 a day.
+
+## Data files
+
+- `docs/data/index.json`: enabled resorts, primary and compare models, archive snapshot list.
+- `docs/data/<resort>/latest.json`: all models, all elevations. Each elevation has 17 days (yesterday plus 16 forecast days), each with `am`, `pm`, `night` and `calendar` (the calendar day) summaries, plus snow totals for 24 h, 48 h, 7 days and 16 days.
+- `docs/data/<resort>/archive/<YYYY-MM-DDTHHMMZ>.json`: a snapshot of each run, pruned after `archive_days` (7).
+- `docs/data/<resort>/previous_runs.json`: Previous Runs, merged by date and kept all season.
+- `docs/data/<resort>/actuals.json`: ECCC, ASWS and resort records keyed by local date, each with source, station id, station elevation and distance. `null` means missing, never 0.
+- `docs/data/<resort>/resort_report_history.json`: the resort's own report, one entry a day (the page shows only the current values).
+- `docs/data/<resort>/verification.json`: forecast vs actuals per date, plus bias.
+- `docs/data/status.json`: per-source health, the last 50 errors, API call counts, and the daily-job stamps.
+
+## Decisions I made where the spec was open
+
+- **Calendar day for totals.** Each archive day also stores `calendar` snow and rain (00:00 to 23:59). ECCC and Previous Runs use the same calendar day, so verification compares like with like. The AM / PM / night periods follow the spec.
+- **Feels like.** The spec says the period max and min. The table shows the period low ("Feels low"), which matters most for skiing. The max is stored as `fmax`.
+- **Wind direction** is the most common 45° sector across the period, shown as an arrow.
+- **Weather icon** is the worst (highest) WMO code in the period.
+- **Freezing level** is the period mean, and it is blank where the model does not provide it.
+- **Lead days.** Lead L for day D is the archive run issued on D-L (if it still exists), otherwise Previous Runs `lead L` for D.
+- **ASWS daily values.** New snow is the positive day-to-day change in the end-of-day depth. SWE gain is the positive day-to-day change in end-of-day SWE. A value drops to null if the instrument reset.
+- **Resort report 24 h value** reported at about 07:00 on day D is stored against day D-1.
+- **Resort report level.** The resort's own numbers are compared with the forecast at `resort_report.level` (default mid). I could not tell from the page which elevation the resort reports, so this is a guess to check against the resort.
+- **Station elevations.** Each source's station elevation and distance are shown under the verification table, so you can judge which forecast elevation it matches. The error table lets you pick the forecast elevation and the measured source.
+- **Daily gate.** Once-a-day jobs run from 07:00 Pacific, and retry on the next run if they fail (except the resort report, which is marked as attempted so it makes only one request a day).
+
+## Where the live API differed from the spec
+
+These were found during the build, against the live APIs, on 2026-12-07.
+
+1. **Forecast elevations.** The Open-Meteo forecast API rejects one lat/lon with three elevations ("elevation must have the same number of elements as coordinates"). The script repeats lat/lon once per elevation in one call, which gives the three-element response the spec describes.
+2. **Model run time.** The forecast endpoint does not return a model run time. `model_run_utc` is `null`, and the page says so. The `issued_utc` field is when this job fetched the forecast.
+3. **Unsupported variables are all-null, not missing.** `freezing_level_height` comes back as an all-null array from `gem_seamless` and `ecmwf_ifs025`. Only `gfs_seamless` provides it. The script detects all-null variables, leaves them out, and lists them in each model's `unsupported`. The page shows "–" for freezing level on those models.
+4. **ECMWF is not elevation-aware here.** `ecmwf_ifs025` gives identical snow totals at top and mid (for example 111 cm over 7 days). This is a property of the model's grid, not a bug, but it means its elevation spread is not informative.
+5. **Whistler village ECCC station has no daily snow.** Station 1048898 (WHISTLER, 658 m) returns `TOTAL_SNOW` as null for every day, including the 2025–26 season. The config uses **WHISTLER ROUNDHOUSE (1108906, 1835 m)**, about 0.6 km from the resort point, which reports daily snow. It sits between the mid (1480 m) and top (2284 m) elevations, not at the village, so it is labelled with its real elevation. Read its numbers with that in mind.
+6. **Sun Peaks and Revelstoke have no ECCC station with daily snow.** `find_stations.py` found none within 60 km that reported snow in the last 60 days. Sun Peaks' nearest stations last reported in April. Revelstoke Airport reports daily now but with no snow values. Both are set to `null`, so the ECCC source is empty for them. ASWS covers them: Turtle (1F07P, 20 km, 660 m) for Sun Peaks, and Mount Revelstoke (2A06P, 9.1 km, 1850 m) for Revelstoke.
+7. **The resort report is blocked for this client.** The Whistler report page returned a short "The system cannot process your request" error page to this script's User-Agent, instead of the report. The parser works on a saved copy of the full page: the snow fields are embedded JSON (`{"Inches": "0", "Centimeters": "2"}`), so it does not need to parse HTML markup. The script logs the failure, writes nothing for that day, and does not retry until the next day. I did not try other User-Agent strings to get past the block. If the resort is fine with this client, set `SNOW_CONTACT_EMAIL` and check again, or ask the resort for a data feed.
+8. **ASWS units are assumed.** The hourly CSVs have no unit header. Depth is treated as cm and SWE as mm (the usual ASWS units). Check this against a station's published units before relying on the bias numbers.
+9. **Previous Runs does take `elevation`.** The spec asked to check this, and it returns one array per elevation.
+
+## Not done yet
+
+- The workflow has not run on GitHub Actions and Pages is not live. Both need the repo on GitHub, which means pushing it, so I have not done that.
+- The resort report has not produced data for Whistler (see item 7).
+- Sun Peaks and Revelstoke were tested with the full pipeline (`--resort`, which ignores `enabled`) and then removed again. They stay `enabled: false`.
+- `docs/data/` for Sun Peaks and Revelstoke is deleted, so the repo holds only Whistler data.
+
+## Attribution
+
+Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0). Contains information licensed under the [Open Government Licence - Canada](https://open.canada.ca/en/open-government-licence-canada) (ECCC). Contains information licensed under the [Open Government Licence - British Columbia](https://www2.gov.bc.ca/gov/content/data/policy-standards/open-data/open-government-licence-bc) (BC ASWS).

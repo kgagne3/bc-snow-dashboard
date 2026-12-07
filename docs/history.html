@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>BC Snow: History and verification</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="bar">
+      <strong class="brand">BC Snow</strong>
+      <nav class="tabs">
+        <a href="index.html">Forecast</a>
+        <a href="history.html" class="active" aria-current="page">History &amp; verify</a>
+      </nav>
+    </div>
+    <div class="controls">
+      <label class="ctl">Resort <select id="resort"></select></label>
+      <div class="seg" id="temp-units" role="group" aria-label="Temperature units">
+        <button type="button" data-v="C">°C</button><button type="button" data-v="F">°F</button>
+      </div>
+      <div class="seg" id="snow-units" role="group" aria-label="Snow units">
+        <button type="button" data-v="cm">cm</button><button type="button" data-v="in">in</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <p id="message" class="message" hidden></p>
+
+    <section class="card">
+      <h2>How the forecast changed</h2>
+      <p class="hint">Pick a day. The chart shows the snow forecast for that day from every archived run (last 7 days), one line per elevation.</p>
+      <div class="controls">
+        <label class="ctl">Target day <input type="date" id="target"></label>
+        <label class="ctl">Model <select id="archive-model"></select></label>
+      </div>
+      <div id="chart" class="chart"></div>
+      <div class="scroll"><table id="snapshots" class="snap"></table></div>
+    </section>
+
+    <section class="card">
+      <h2>Forecast vs measured snow</h2>
+      <p class="hint">Forecast snow for each day, lead 1 to 7 days, with the measured snow beside it. Forecast cells show the error against the chosen source: green within 2, amber within 5, red beyond 5 (cm). Positive error means the forecast was too high.</p>
+      <div class="controls">
+        <label class="ctl">Forecast elevation <select id="v-level"></select></label>
+        <label class="ctl">Error against <select id="v-source"></select></label>
+      </div>
+      <div class="scroll"><table id="verify" class="verify"></table></div>
+      <div id="sources" class="small muted"></div>
+    </section>
+
+    <section class="card">
+      <h2>Bias summary</h2>
+      <p class="hint">Average error (forecast minus measured, cm) by lead time and source, at the forecast elevation chosen above. Positive means over-forecast.</p>
+      <div class="scroll"><table id="bias" class="bias"></table></div>
+    </section>
+
+    <section class="card small" id="notes"></section>
+  </main>
+
+  <footer class="foot small">
+    <p>Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0).</p>
+    <p>Contains information licensed under the <a href="https://open.canada.ca/en/open-government-licence-canada">Open Government Licence - Canada</a> (ECCC climate-daily data).</p>
+    <p>Contains information licensed under the <a href="https://www2.gov.bc.ca/gov/content/data/policy-standards/open-data/open-government-licence-bc">Open Government Licence - British Columbia</a> (BC Automated Snow Weather Stations).</p>
+    <p id="updated"></p>
+  </footer>
+
+  <script src="history.js"></script>
+</body>
+</html>
