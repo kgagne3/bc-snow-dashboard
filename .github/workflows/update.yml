@@ -1,10 +1,8 @@
 name: update
 
 on:
-  schedule:
-    # Every 3 hours at minute 17 (UTC). The 15:17 UTC run is about 07:17 Pacific,
-    # which is when the once-a-day jobs run (see DAILY_HOUR in scripts/common.py).
-    - cron: "17 */3 * * *"
+  # The schedule moved to jarvis (deploy/jarvis/bc-snow.timer, runs scripts/run_pipeline.sh).
+  # Manual runs stay available here as a fallback if jarvis is down.
   workflow_dispatch:
 
 permissions:
