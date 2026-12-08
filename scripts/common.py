@@ -85,6 +85,7 @@ def http_get(url: str, *, params: dict | None = None, tag: str = "", retries: in
     headers = {"User-Agent": user_agent()}
     last: Exception | None = None
     for attempt in range(retries):
+        wait = 2 ** attempt * 2
         try:
             r = requests.get(url, params=params, headers=headers, timeout=timeout)
         except requests.RequestException as exc:
@@ -94,11 +95,17 @@ def http_get(url: str, *, params: dict | None = None, tag: str = "", retries: in
             CALLS[tag] += 1
             if r.status_code == 429 or r.status_code >= 500:
                 last = RuntimeError(f"HTTP {r.status_code} from {url}")
+                # Open-Meteo rate limits are per minute: wait long enough for the window to clear.
+                if r.status_code == 429:
+                    wait = 20 * 2 ** attempt
+                    retry_after = r.headers.get("Retry-After", "")
+                    if retry_after.isdigit():
+                        wait = max(wait, min(int(retry_after), 120))
             else:
                 r.raise_for_status()  # 4xx (not 429): give up immediately
                 return r.json() if expect == "json" else r.text
         if attempt < retries - 1:
-            time.sleep(2 ** attempt * 2)
+            time.sleep(wait)
     raise RuntimeError(f"giving up on {url}: {last}")
 
 
@@ -200,6 +207,12 @@ class Status:
         self._set(resort, source, False, message)
         self.data["errors"].append({"utc": utc_iso(), "resort": resort,
                                     "source": source, "message": message[:300]})
+
+    def clear(self, resort: str, prefix: str) -> None:
+        """Forget this resort's source entries whose names start with prefix."""
+        sources = self.data["sources"].get(resort, {})
+        for name in [n for n in sources if n.startswith(prefix)]:
+            del sources[name]
 
     def _set(self, resort: str, source: str, ok: bool, message: str) -> None:
         self.data["sources"].setdefault(resort, {})[source] = {

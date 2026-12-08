@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the BC snow pipeline every 3 hours (jarvis local time, Pacific)
+
+[Timer]
+# 00:17, 03:17, ... 21:17. The once-a-day jobs run on the first run at or after 07:00,
+# so they happen at 09:17. Persistent catches up a run missed during downtime.
+OnCalendar=*-*-* 00,03,06,09,12,15,18,21:17:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

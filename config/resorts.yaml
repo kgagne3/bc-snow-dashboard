@@ -29,20 +29,45 @@ resorts:
       enabled: true
       url: https://www.whistlerblackcomb.com/the-mountain/mountain-conditions/snow-and-weather-report.aspx
       level: mid               # which forecast elevation the resort's numbers are compared with
+  - id: bigwhite
+    name: Big White
+    enabled: true
+    lat: 49.7219
+    lon: -118.9289
+    # Summit 2,319 m; Gem Lake base 1,508 m (Village Centre 1,755 m). Mid is roughly the midpoint.
+    elevations: {top: 2319, mid: 1900, base: 1508}
+    eccc_climate_id: null        # find_stations.py
+    asws_max_km: 60
+    resort_report: {enabled: false, url: null, level: mid}
+  - id: whitewater
+    name: Whitewater
+    enabled: true
+    lat: 49.4444
+    lon: -117.1519
+    # Lift-served summit about 2,040 to 2,068 m; base about 1,640 m (lower Glory Ridge base 1,422 m).
+    elevations: {top: 2040, mid: 1840, base: 1640}
+    # NELSON RIXEN CREEK (760 m, 19 km) is the only nearby ECCC station with daily snow data.
+    # It is lower than the resort, so its totals are a valley reference.
+    eccc_climate_id: "114EMDM"
+    asws_max_km: 60
+    resort_report: {enabled: false, url: null, level: mid}
   - id: sunpeaks
     name: Sun Peaks
-    enabled: false
+    enabled: true
     lat: 50.884
     lon: -119.886
-    elevations: {top: 2080, mid: 1700, base: 1255}   # check these
-    eccc_climate_id: null        # find the nearest station that reports daily snowfall
+    # Resort figures: village base 1,255 m; Burfield summit 2,080 m; skiable vertical 896 m.
+    elevations: {top: 2080, mid: 1700, base: 1255}
+    # SUN PEAKS MOUNTAIN (1,847 m, 2.8 km) reports daily snow (checked 2026-12-08).
+    eccc_climate_id: "1168204"
     asws_max_km: 60
     resort_report: {enabled: false, url: null, level: mid}
   - id: revelstoke
     name: Revelstoke Mountain Resort
-    enabled: false
+    enabled: true
     lat: 50.9542
     lon: -118.1542
+    # Base 512 m; Stoke Chair top 2,225 m; lift-served vertical 1,713 m.
     elevations: {top: 2225, mid: 1500, base: 512}
     eccc_climate_id: null
     asws_max_km: 60

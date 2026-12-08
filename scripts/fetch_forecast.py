@@ -210,6 +210,7 @@ def run(cfg: dict, status: Status, only: str | None) -> int:
         rid = resort["id"]
         issued = utc_now()
         models = {}
+        status.clear(rid, "forecast:")  # drop last run's per-model errors so only this run's show
         for model in [primary, *compare]:
             try:
                 models[model] = request_model(resort, cfg, model)

@@ -1,0 +1,15 @@
+[Unit]
+Description=BC Snow Dashboard: fetch forecasts and actuals, commit docs/data
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=keith
+WorkingDirectory=/home/keith/Projects/bc-snow-dashboard
+Environment=SNOW_PYTHON=/home/keith/Projects/bc-snow-dashboard/.venv/bin/python
+# Optional: SNOW_CONTACT_EMAIL and SNOW_PUSH=1 go here (the leading - means the file may be absent).
+EnvironmentFile=-/home/keith/Projects/bc-snow-dashboard/.env
+ExecStart=/home/keith/Projects/bc-snow-dashboard/scripts/run_pipeline.sh
+TimeoutStartSec=20min
+Nice=10

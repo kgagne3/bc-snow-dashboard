@@ -1,6 +1,6 @@
 # BC Snow Dashboard
 
-A free, static snow forecast dashboard for BC ski resorts, modelled on the Snow-Forecast.com resort view. It starts with Whistler Blackcomb. Sun Peaks and Revelstoke are set up but disabled.
+A free, static snow forecast dashboard for BC ski resorts, modelled on the Snow-Forecast.com resort view. Five resorts are enabled: Whistler Blackcomb, Big White, Whitewater, Sun Peaks and Revelstoke.
 
 - **Forecast** (`docs/index.html`): 16-day snow and rain bars at top, mid and base elevations, a totals strip, and an AM / PM / night table with temperature, feels like, humidity, wind and freezing level.
 - **History and verification** (`docs/history.html`): how the forecast for any day changed across the last 7 days of runs, forecast against measured snow at lead 1, 2, 3, 5 and 7 days, and bias by source.
@@ -106,7 +106,11 @@ These were found during the build, against the live APIs, on 2026-12-07.
 3. **Unsupported variables are all-null, not missing.** `freezing_level_height` comes back as an all-null array from `gem_seamless` and `ecmwf_ifs025`. Only `gfs_seamless` provides it. The script detects all-null variables, leaves them out, and lists them in each model's `unsupported`. The page shows "–" for freezing level on those models.
 4. **ECMWF is not elevation-aware here.** `ecmwf_ifs025` gives identical snow totals at top and mid (for example 111 cm over 7 days). This is a property of the model's grid, not a bug, but it means its elevation spread is not informative.
 5. **Whistler village ECCC station has no daily snow.** Station 1048898 (WHISTLER, 658 m) returns `TOTAL_SNOW` as null for every day, including the 2025–26 season. The config uses **WHISTLER ROUNDHOUSE (1108906, 1835 m)**, about 0.6 km from the resort point, which reports daily snow. It sits between the mid (1480 m) and top (2284 m) elevations, not at the village, so it is labelled with its real elevation. Read its numbers with that in mind.
-6. **Sun Peaks and Revelstoke have no ECCC station with daily snow.** `find_stations.py` found none within 60 km that reported snow in the last 60 days. Sun Peaks' nearest stations last reported in April. Revelstoke Airport reports daily now but with no snow values. Both are set to `null`, so the ECCC source is empty for them. ASWS covers them: Turtle (1F07P, 20 km, 660 m) for Sun Peaks, and Mount Revelstoke (2A06P, 9.1 km, 1850 m) for Revelstoke.
+6. **ECCC stations per resort (checked 2026-12-08).**
+   - Sun Peaks uses **SUN PEAKS MOUNTAIN (1168204, 1,847 m, 2.8 km)**, which reports daily snow.
+   - Whitewater uses **NELSON RIXEN CREEK (114EMDM, 760 m, 19 km)**, the only nearby station with daily snow. It is about 1,000 m below the resort's mid elevation, so read it as a valley reference.
+   - Big White and Revelstoke have **no** ECCC station with daily snow nearby (Big White's 1,841 m station last reported in 1999; Revelstoke Airport reports daily with no snow values). Their ECCC source is `null`. ASWS covers them instead: McCulloch (2F03AP, 15 km, 1245 m) for Big White, and Mount Revelstoke (2A06P, 9.1 km, 1850 m) for Revelstoke.
+   - Sun Peaks' ASWS is Turtle (1F07P, 20 km, 660 m), which is low for the resort. Deadman River (1C32P, 56 km, 1460 m) is the higher alternative.
 7. **The resort report is blocked for this client.** The Whistler report page returned a short "The system cannot process your request" error page to this script's User-Agent, instead of the report. The parser works on a saved copy of the full page: the snow fields are embedded JSON (`{"Inches": "0", "Centimeters": "2"}`), so it does not need to parse HTML markup. The script logs the failure, writes nothing for that day, and does not retry until the next day. I did not try other User-Agent strings to get past the block. If the resort is fine with this client, set `SNOW_CONTACT_EMAIL` and check again, or ask the resort for a data feed.
 8. **ASWS units are assumed.** The hourly CSVs have no unit header. Depth is treated as cm and SWE as mm (the usual ASWS units). Check this against a station's published units before relying on the bias numbers.
 9. **Previous Runs does take `elevation`.** The spec asked to check this, and it returns one array per elevation.
@@ -114,10 +118,8 @@ These were found during the build, against the live APIs, on 2026-12-07.
 
 ## Not done yet
 
-- The workflow has not run on GitHub Actions and Pages is not live. Both need the repo on GitHub, which means pushing it, so I have not done that.
-- The resort report has not produced data for Whistler (see item 7).
-- Sun Peaks and Revelstoke were tested with the full pipeline (`--resort`, which ignores `enabled`) and then removed again. They stay `enabled: false`.
-- `docs/data/` for Sun Peaks and Revelstoke is deleted, so the repo holds only Whistler data.
+- The resort report has not produced data for any resort (see item 7).
+- Big White, Whitewater, Sun Peaks and Revelstoke were added on 2026-12-08 and run through the full pipeline. Their ASWS stations were picked by distance, so Big White's is 1,245 m.
 
 ## Attribution
 
