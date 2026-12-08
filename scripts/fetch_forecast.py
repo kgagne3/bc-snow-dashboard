@@ -77,7 +77,10 @@ def request_model(resort: dict, cfg: dict, model: str) -> dict:
         "models": api_model,
         "wind_speed_unit": "kmh",
     }
-    payload = http_get(ENSEMBLE_URL if ensemble else FORECAST_URL, params=params, tag=resort["id"])
+    # Ensemble calls are the ones rate limited (HTTP 429). One try only, so a limit
+    # costs one request instead of minutes of backoff; the run keeps the other models.
+    payload = http_get(ENSEMBLE_URL if ensemble else FORECAST_URL, params=params, tag=resort["id"],
+                       retries=1 if ensemble else 3)
     if isinstance(payload, dict):  # Open-Meteo reports errors as a JSON object
         raise RuntimeError(f"{model}: {payload.get('reason', payload)}")
     if len(payload) != len(LEVELS):
