@@ -3,7 +3,8 @@
 One call per resort per model. The three elevations are fetched in the same call
 by repeating lat/lon once per elevation. Output:
   docs/data/<resort>/latest.json
-  docs/data/<resort>/archive/<YYYY-MM-DDTHHMMZ>.json   (snapshot of the same run)
+  docs/data/<resort>/archive/<YYYY-MM-DDTHHMMZ>.json   (snapshot of the same run, pruned after 7 days)
+  docs/data/<resort>/history/<YYYY-MM-DD>.json         (first run of each local day from 07:00, kept)
 
 Usage: python scripts/fetch_forecast.py [--resort ID]
 """
@@ -12,7 +13,7 @@ from __future__ import annotations
 import math
 from datetime import datetime, time, timedelta
 
-from common import (DATA_DIR, Status, http_get, load_config, local_now, log, parse_args,
+from common import (DAILY_HOUR, DATA_DIR, Status, http_get, load_config, local_now, log, parse_args,
                     select_resorts, setup_logging, snapshot_stamp, utc_iso, utc_now, write_json)
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
@@ -234,6 +235,11 @@ def run(cfg: dict, status: Status, only: str | None) -> int:
         rdir = DATA_DIR / rid
         write_json(rdir / "latest.json", payload)
         write_json(rdir / "archive" / f"{snapshot_stamp(issued)}.json", payload)
+        # Our own record: the first run of each local day from DAILY_HOUR on, kept indefinitely.
+        today = local_now(cfg).date()
+        day_file = rdir / "history" / f"{today.isoformat()}.json"
+        if local_now(cfg).hour >= DAILY_HOUR and not day_file.exists():
+            write_json(day_file, payload)
         status.ok(rid, "forecast", f"{len(models)} of {1 + len(compare)} models")
         log.info("%s wrote latest.json and snapshot (%d models)", rid, len(models))
     return 0

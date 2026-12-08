@@ -16,7 +16,6 @@ cd "$(dirname "$0")/.."
 PY="${SNOW_PYTHON:-python3}"
 
 "$PY" scripts/fetch_forecast.py
-"$PY" scripts/fetch_previous_runs.py
 "$PY" scripts/fetch_actuals.py
 "$PY" scripts/build_index.py
 

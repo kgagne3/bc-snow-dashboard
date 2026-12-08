@@ -60,14 +60,15 @@ Per resort per day (see `status.json` > `api_calls`):
 
 | Source | Calls per day |
 |---|---|
-| Forecast: 1 call per model (9 models) × 8 runs | 72 |
-| Ensemble means: 1 call per ensemble (3) × 8 runs | 24 |
-| Previous Runs (once a day) | 1 |
+| Forecast: 1 call per model (4 models: primary + 3 compare) × 8 runs | 32 |
+| Ensemble mean: 1 call (`ens:gem_global`) × 8 runs | 8 |
 | ECCC climate-daily and station (once a day) | 2 |
-| BC ASWS station list and 3 CSVs (once a day) | 4 |
+| BC ASWS station list and CSVs (once a day) | 4 |
 | Resort report (at most once a day) | 1 |
 
-That is about 104 per resort per day. `CALL_BUDGET_PER_RESORT` in `scripts/common.py` is 120 and is a log figure only, not a hard limit. Adding a model costs 8 calls a day.
+That is about 47 per resort per day. `CALL_BUDGET_PER_RESORT` in `scripts/common.py` is 120 and is a log figure only, not a hard limit. Adding a model costs 8 calls a day.
+
+Previous Runs is no longer fetched. The pipeline keeps its own record instead: `docs/data/<resort>/history/<YYYY-MM-DD>.json`, the first forecast run of each local day from 07:00, kept indefinitely. Verification uses it for days older than the 7-day archive. `scripts/fetch_previous_runs.py` remains in the repo but is not run.
 
 Ensembles are listed as `ens:<model>` in `config/resorts.yaml` (for example `ens:gfs_seamless`). Each one averages the control run and all its members at every hour, through the Open-Meteo ensemble API. Wind direction is averaged as a unit vector, and weather code takes the most severe member. Open-Meteo's non-commercial limit is 10,000 a day.
 

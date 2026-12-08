@@ -77,6 +77,11 @@ def archive_by_issue_date(rdir: Path, cfg: dict) -> dict:
             continue
         issued = datetime.fromisoformat(payload["issued_utc"].replace("Z", "+00:00")).astimezone(tz)
         out[issued.date()] = payload
+    # Our own daily record fills in days whose archive snapshots were pruned.
+    for path in sorted((rdir / "history").glob("*.json")):
+        payload = read_json(path)
+        if payload:
+            out.setdefault(datetime.fromisoformat(path.stem).date(), payload)
     return out
 
 

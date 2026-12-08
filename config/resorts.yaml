@@ -7,9 +7,7 @@ settings:
     # Extra models verified at Whistler (2026-12-07). HRRR and NBM only cover
     # about 2 days and 10 days; the page treats short-range models as partial.
     # "ens:" entries are ensemble means (every member averaged at each hour).
-    compare: [ecmwf_ifs025, gfs_seamless, icon_seamless, ukmo_seamless,
-              meteofrance_seamless, gem_hrdps_continental, gfs_hrrr, ncep_nbm_conus,
-              "ens:gfs_seamless", "ens:ecmwf_ifs025", "ens:gem_global"]
+    compare: [ecmwf_ifs025, gfs_seamless, icon_seamless, "ens:gem_global"]
 resorts:
   - id: whistler
     name: Whistler Blackcomb
